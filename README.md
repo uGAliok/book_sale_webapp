@@ -1,48 +1,138 @@
-## Изменения по урокам
+# Bookstore: продавцы и книги
 
-**Урок 1**. Реализовали ручки приложения с фейковой базой и сериализаторами.
+Учебное клиент-серверное приложение книжного магазина. Продавцы регистрируются и выставляют книги на продажу. Через веб-интерфейс и REST API можно создавать, просматривать, изменять и удалять продавцов и книги.
 
-**Урок 2**. Провели рефакторинг. Разложили сериализаторы и ручки по отдельным пакетам.
-Подключили настоящую БД в Докере и создали модели.
+- **Бэкенд:** Python 3.12, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic.
+- **Фронтенд:** HTML, CSS, JavaScript без фреймворков, раздаётся через nginx.
+- **База данных:** PostgreSQL 17.
+- **Запуск:** Docker Compose.
 
-**Урок 3**. Провели рефакторинг.
+Как приложение соответствует методологии 12 факторов, описано в [Отчёт.md](Отчёт.md).
 
-Поместили питонячий код в папку src (чтобы тесты запускались корректно и код был отделен от окружения).
+## Быстрый старт
 
-Написали по одному тесту к ручкам.
+Нужен установленный Docker (Docker Desktop или аналог с `docker compose`).
 
-Настроили pytest и фикстуры. Пример почти идеальной настройки фикстур для работы с БД.
+```bash
+cp .env.example .env        # задать свои значения, как минимум POSTGRES_PASSWORD
+docker compose up --build -d
+```
 
-Добавили .env файл и модуль settings для хранения переменных окружения и их легкого использования.
+Что поднимается при запуске:
+1. `db`: PostgreSQL. Ждём, пока станет healthy.
+2. `migrate`: применяет миграции и завершается.
+3. `backend`: две реплики API.
+4. `frontend`: nginx.
+
+После запуска доступны:
+- приложение: http://localhost:8080
+- Swagger (документация API): http://localhost:8080/docs
+- проверка бэкенда: http://localhost:8080/health
+
+Остановить: `docker compose down`. Данные останутся в томе `pgdata`. Чтобы удалить и их, используйте `docker compose down -v`.
+
+## Архитектура
+
+```
+браузер --> frontend (nginx :8080) --/api/--> backend x N (uvicorn :8000) --> db (PostgreSQL)
+                                                     ^
+                                    migrate (alembic upgrade head, разовый запуск)
+```
+
+Nginx отдаёт статику фронтенда, а запросы `/api/`, `/docs`, `/openapi.json` и `/health` распределяет по репликам бэкенда.
 
 ## Структура проекта
 
-Для удобства и соблюдения принципов чистой архитектуры проект разделен на следующие пакеты:
+| Путь | Назначение |
+|---|---|
+| `src/main.py` | Приложение FastAPI, lifespan, `/health` |
+| `src/__main__.py` | Точка входа `python -m src`: запуск uvicorn с портом из окружения |
+| `src/configurations/` | Настройки из окружения, подключение к БД, логирование |
+| `src/models/` | ORM-модели SQLAlchemy (таблицы) |
+| `src/schemas/` | Pydantic-схемы: валидация входа и формат ответа |
+| `src/routers/v1/` | Эндпоинты `/api/v1/books` и `/api/v1/sellers` |
+| `migrations/` | Миграции Alembic |
+| `tests/` | Тесты pytest (идут на отдельной тестовой базе PostgreSQL) |
+| `frontend/` | Статика и конфигурация nginx |
+| `docker/postgres/` | Скрипт создания тестовой базы |
 
-- `configurations` — слой для хранения конфигураций, констант, параметров и настроек проекта.
+## Переменные окружения
 
-- `models` — слой для хранения моделей (ORM или Data Classes).
+Все настройки задаются в `.env` (пример лежит в `.env.example`).
 
-- `routers` — слой для настроек урлов для различных эндпоинтов.
+| Переменная | По умолчанию | Описание |
+|---|---|---|
+| `APP_VERSION` | `dev` | Версия релиза, тег Docker-образов |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | — | Учётные данные и имя основной базы |
+| `POSTGRES_TEST_DB` | — | Имя тестовой базы |
+| `POSTGRES_PORT` | `5445` | Порт PostgreSQL на хосте |
+| `LOG_LEVEL` | `INFO` | Уровень логирования бэкенда |
+| `DB_ECHO` | `false` | Логировать SQL-запросы |
+| `BACKEND_REPLICAS` | `2` | Число реплик бэкенда |
+| `FRONTEND_PORT` | `8080` | Порт приложения на хосте |
 
-- `schemas` — слой содержащий схемы pydantic, отвечает за сериализацию и валидацию.
+Сам бэкенд читает `DATABASE_URL`, `TEST_DATABASE_URL`, `PORT`, `LOG_LEVEL`, `DB_ECHO` и `APP_VERSION` (см. `src/configurations/settings.py`). В compose `DATABASE_URL` собирается из переменных `POSTGRES_*`.
 
-## Полезные ссылки (в основном на английском)
+## Частые команды
 
-#### По Fastapi:
+```bash
+# Логи всех сервисов (приложение пишет логи в stdout)
+docker compose logs -f backend
+
+# Тесты (в контейнере, на тестовой базе)
+docker compose run --rm tests
+
+# Применить миграции вручную
+docker compose run --rm migrate
+
+# Создать новую миграцию после изменения моделей
+docker compose run --rm migrate alembic revision --autogenerate -m "описание"
+
+# Масштабирование: 3 реплики бэкенда
+BACKEND_REPLICAS=3 docker compose up -d
+
+# Выпуск новой версии и откат на предыдущую
+APP_VERSION=1.0.1 docker compose up --build -d
+APP_VERSION=1.0.0 docker compose up -d --no-build
+```
+
+Команда `alembic revision` создаёт файл внутри контейнера. Чтобы он появился в проекте, используйте `docker compose run --rm -v ./migrations:/app/migrations migrate alembic revision --autogenerate -m "описание"`.
+
+Готовые запросы к API лежат в [api_tests.http](api_tests.http), их можно выполнить в VS Code через плагин REST Client.
+
+## API
+
+| Метод | URL | Описание |
+|---|---|---|
+| POST | `/api/v1/sellers/` | Создать продавца |
+| GET | `/api/v1/sellers/` | Все продавцы с книгами |
+| GET | `/api/v1/sellers/{id}` | Продавец с книгами |
+| PUT | `/api/v1/sellers/{id}` | Обновить продавца (частично) |
+| DELETE | `/api/v1/sellers/{id}` | Удалить продавца и его книги |
+| POST | `/api/v1/books/` | Создать книгу |
+| GET | `/api/v1/books/` | Все книги |
+| GET | `/api/v1/books/{id}` | Книга |
+| PUT | `/api/v1/books/{id}` | Обновить книгу |
+| DELETE | `/api/v1/books/{id}` | Удалить книгу |
+| GET | `/health` | Состояние, версия и имя экземпляра бэкенда |
+
+## Полезные ссылки
+
+#### По FastAPI
 
 1. [Официальная документация](https://fastapi.tiangolo.com/)
-
 2. [Лучшие практики](https://github.com/zhanymkanov/fastapi-best-practices)
-
 3. [Собрание полезных библиотек и пакетов](https://github.com/mjhea0/awesome-fastapi)
-
 4. [Полезная статья по структуре проекта](https://camillovisini.com/coding/abstracting-fastapi-services)
 
-#### По принципам REST архитектуры:
+#### По принципам REST архитектуры
 
-5. [Полезные рекомендации по правильному написанию REST API](<https://github.com/stickfigure/blog/wiki/How-to-(and-how-not-to)-design-REST-APIs>)
+5. [Рекомендации по правильному написанию REST API](<https://github.com/stickfigure/blog/wiki/How-to-(and-how-not-to)-design-REST-APIs>)
 
-#### По SQLAlchemy:
+#### По SQLAlchemy
 
-6. [Хороший бесплатный видеокурс на YouTube. На русском языке](https://youtube.com/playlist?list=PLeLN0qH0-mCXARD_K-USF2wHctxzEVp40&si=V7rZGqu1KVJvidLz)
+6. [Видеокурс на YouTube на русском языке](https://youtube.com/playlist?list=PLeLN0qH0-mCXARD_K-USF2wHctxzEVp40&si=V7rZGqu1KVJvidLz)
+
+#### По методологии
+
+7. [The Twelve-Factor App](https://12factor.net/ru/)

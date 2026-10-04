@@ -316,3 +316,6 @@ pip-selfcheck.json
 
 postgres_data/
 # End of https://www.toptal.com/developers/gitignore/api/python,visualstudiocode,pycharm,venv
+
+# macOS
+.DS_Store

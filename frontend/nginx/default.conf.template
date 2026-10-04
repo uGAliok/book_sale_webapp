@@ -1,0 +1,24 @@
+# Группа серверов бэкенда. Имя backend резолвится в IP всех реплик, запросы идут по кругу
+upstream backend {
+    server ${BACKEND_UPSTREAM};
+}
+
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # API, Swagger и health-check проксируем на бэкенд
+    location ~ ^/(api/|docs|openapi\.json|health) {
+        proxy_pass http://backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Все остальное - статика фронтенда
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -1,54 +1,16 @@
-# Набор тестов для эндпоинтов которые можно запустить
-# в VSCode с помощью плагина  REST Client
+# Набор запросов к API, которые можно запустить в VSCode с помощью плагина REST Client
 # Найти можно по идентификатору: humao.rest-client
-# Tunder Client не позволяет свободно импортировать-экспортировать записи,
-# поэтому перешел на этот плагин. Он тоже хорош :-)
+# Запросы идут через nginx (фронтенд), он проксирует /api на бэкенд
 
-# Создаем книгу
-POST http://localhost:8000/api/v1/books/ HTTP/1.1
-Content-Type: application/json
+@baseUrl = http://localhost:8080/api/v1
 
-{
-    "title":  "Docker",
-    "author": "Uliana Gagarina",
-    "count_pages": 300,
-    "year": 2025
-}
+# Проверка, что бэкенд жив (instance показывает, какая реплика ответила)
+GET http://localhost:8080/health HTTP/1.1
 
 ###
 
-# Получаем список книг
-GET http://localhost:8000/api/v1/books/ HTTP/1.1
-
-###
-
-# Получаем одну книгу по ее ИД
-GET http://localhost:8000/api/v1/books/1 HTTP/1.1
-
-###
-
-# Удаляем книгу
-DELETE http://localhost:8000/api/v1/books/2 HTTP/1.1
-
-###
-
-# Обновляем поля в данных о книге
-PUT http://localhost:8000/api/v1/books/1 HTTP/1.1
-Content-Type: application/json
-
-{
-    "id": 2,
-    "title": "Docker New",
-    "author": "Uliana Gagarina",
-    "year": 2025,
-    "pages": 310
-}
-
-###
-
-
-#создавть продавца
-POST http://localhost:8000/api/v1/seller/ HTTP/1.1
+# Создаем продавца
+POST {{baseUrl}}/sellers/ HTTP/1.1
 Content-Type: application/json
 
 {
@@ -59,47 +21,69 @@ Content-Type: application/json
 
 ###
 
-#получение списка
-
-GET http://localhost:8000/api/v1/seller/ HTTP/1.1
-
-### 
-
-#получение продавца по айди
-GET http://localhost:8000/api/v1/seller/1 HTTP/1.1
+# Получаем список продавцов (вместе с их книгами)
+GET {{baseUrl}}/sellers/ HTTP/1.1
 
 ###
 
-#обновление данных продавца 
-PUT http://localhost:8000/api/v1/seller/1 HTTP/1.1
+# Получаем продавца по ИД
+GET {{baseUrl}}/sellers/1 HTTP/1.1
+
+###
+
+# Обновляем данные продавца (можно прислать только часть полей)
+PUT {{baseUrl}}/sellers/1 HTTP/1.1
 Content-Type: application/json
 
 {
     "first_name": "Updated Uliana",
-    "last_name": "Updated Gagarina",
     "email": "updated@example.com"
 }
 
 ###
 
-#удаление продавца
-DELETE http://localhost:8000/api/v1/seller/1 HTTP/1.1
-
-###
-
-#создвание книги, прикрепленной к продавцу
-POST http://localhost:8000/api/v1/books HTTP/1.1
+# Создаем книгу (продавец с seller_id должен существовать)
+POST {{baseUrl}}/books/ HTTP/1.1
 Content-Type: application/json
 
 {
-    "title": "FastAPI & Docker Guide Vol2",
+    "title": "Docker",
     "author": "Uliana Gagarina",
-    "count_pages": 270,
-    "year": 2026,
+    "pages": 300,
+    "year": 2025,
     "seller_id": 1
 }
 
 ###
 
-#список всех книг
-GET http://localhost:8000/api/v1/books HTTP/1.1
+# Получаем список книг
+GET {{baseUrl}}/books/ HTTP/1.1
+
+###
+
+# Получаем одну книгу по ее ИД
+GET {{baseUrl}}/books/1 HTTP/1.1
+
+###
+
+# Обновляем книгу (все поля, id берется из URL)
+PUT {{baseUrl}}/books/1 HTTP/1.1
+Content-Type: application/json
+
+{
+    "title": "Docker New",
+    "author": "Uliana Gagarina",
+    "year": 2025,
+    "pages": 310,
+    "seller_id": 1
+}
+
+###
+
+# Удаляем книгу
+DELETE {{baseUrl}}/books/1 HTTP/1.1
+
+###
+
+# Удаляем продавца (его книги удалятся каскадно)
+DELETE {{baseUrl}}/sellers/1 HTTP/1.1

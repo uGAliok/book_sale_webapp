@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Книжный магазин</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+</head>
+<body>
+<header>
+    <h1>Книжный магазин</h1>
+    <p class="muted">Продавцы и книги, которые они выставили на продажу</p>
+</header>
+
+<main>
+    <div id="error" class="error" hidden></div>
+
+    <section>
+        <h2>Продавцы</h2>
+        <form id="seller-form" class="card">
+            <h3 id="seller-form-title">Новый продавец</h3>
+            <input type="hidden" name="id">
+            <div class="fields">
+                <label>Имя <input name="first_name" required maxlength="100"></label>
+                <label>Фамилия <input name="last_name" required maxlength="100"></label>
+                <label>Email <input name="email" type="email" required></label>
+            </div>
+            <div class="actions">
+                <button type="submit">Сохранить</button>
+                <button type="button" class="secondary" data-cancel>Отмена</button>
+            </div>
+        </form>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr><th>ID</th><th>Имя</th><th>Фамилия</th><th>Email</th><th>Книг</th><th></th></tr>
+                </thead>
+                <tbody id="sellers-body"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section>
+        <h2>Книги</h2>
+        <form id="book-form" class="card">
+            <h3 id="book-form-title">Новая книга</h3>
+            <input type="hidden" name="id">
+            <p id="book-form-hint" class="muted" hidden>Сначала добавьте продавца.</p>
+            <fieldset id="book-fields">
+                <div class="fields">
+                    <label>Название <input name="title" required maxlength="200"></label>
+                    <label>Автор <input name="author" required maxlength="100"></label>
+                    <label>Год <input name="year" type="number" required min="1"></label>
+                    <label>Страниц <input name="pages" type="number" required min="1" value="150"></label>
+                    <label>Продавец <select name="seller_id" id="seller-select" required></select></label>
+                </div>
+                <div class="actions">
+                    <button type="submit">Сохранить</button>
+                    <button type="button" class="secondary" data-cancel>Отмена</button>
+                </div>
+            </fieldset>
+        </form>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr><th>ID</th><th>Название</th><th>Автор</th><th>Год</th><th>Страниц</th><th>Продавец</th><th></th></tr>
+                </thead>
+                <tbody id="books-body"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<footer class="muted" id="footer">Загрузка...</footer>
+</body>
+</html>

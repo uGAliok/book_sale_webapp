@@ -2,23 +2,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # for PostgreSQL
-    db_host: str
-    db_name: str
-    db_username: str
-    db_password: str
-    db_test_name: str = "fastapi_project_test_db"
-    max_connection_count: int = 10
+    # Значения берутся из переменных окружения, а при их отсутствии из файла .env
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    @property
-    def database_url(self) -> str:
-        return f"postgresql+asyncpg://{self.db_username}:{self.db_password}@{self.db_host}/{self.db_name}"
+    # PostgreSQL: postgresql+asyncpg://user:password@host:port/db_name
+    database_url: str
+    test_database_url: str | None = None  # нужна только тестам
+    db_pool_size: int = 5  # сколько соединений держит пул одного процесса
+    db_echo: bool = False  # логировать SQL-запросы
 
-    @property
-    def database_test_url(self) -> str:
-        return f"postgresql+asyncpg://{self.db_username}:{self.db_password}@{self.db_host}/{self.db_test_name}"
+    # HTTP-сервер
+    host: str = "0.0.0.0"  # слушать все интерфейсы, иначе контейнер недоступен снаружи
+    port: int = 8000
+    graceful_shutdown_timeout: int = 5  # секунд на завершение текущих запросов после SIGTERM
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    log_level: str = "INFO"
+    app_version: str = "dev"  # идентификатор релиза
 
 
 settings = Settings()

@@ -1,97 +1,106 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy.orm import selectinload
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
+import logging
 from typing import List
-from icecream import ic
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from typing_extensions import Annotated
+
 from src.configurations import get_async_session
 from src.models.sellers import Seller
 from src.schemas.sellers import SellerCreate, SellerResponse, SellerUpdate
 
-seller_router = APIRouter(prefix="/seller", tags=["Sellers"])
+logger = logging.getLogger(__name__)
+
+seller_router = APIRouter(prefix="/sellers", tags=["sellers"])
+
+DBSession = Annotated[AsyncSession, Depends(get_async_session)]
+
+DUPLICATE_EMAIL = "Seller with this email already exists"
+
+
+async def _get_seller_with_books(session: AsyncSession, seller_id: int) -> Seller | None:
+    result = await session.execute(select(Seller).options(selectinload(Seller.books)).where(Seller.id == seller_id))
+    return result.scalars().first()
+
+
+async def _email_taken(session: AsyncSession, email: str, exclude_id: int | None = None) -> bool:
+    query = select(Seller.id).where(Seller.email == email)
+    if exclude_id is not None:
+        query = query.where(Seller.id != exclude_id)
+    return (await session.execute(query)).first() is not None
+
+
+# две реплики могут одновременно пройти проверку email,
+# тогда вторую остановит unique-индекс в БД
+async def _commit_or_duplicate(session: AsyncSession) -> None:
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=DUPLICATE_EMAIL)
+
 
 # Создать нового продавца
-@seller_router.post("/", response_model=SellerResponse, status_code=status.HTTP_201_CREATED
-)
-async def create_seller(seller: SellerCreate, session: AsyncSession = Depends(get_async_session)):
-    print("Полученные данные:", seller.model_dump())
-    result = await session.execute(select(Seller).where(Seller.email == seller.email))
-    existing_seller = result.scalars().first()
-    
-    if existing_seller: # опять же с return.status работает некорректно
-        raise HTTPException(400, detail="Seller with this email already exists")
-    
-    new_seller = Seller(
-        first_name=seller.first_name,
-        last_name=seller.last_name,
-        email=seller.email
-    )
+@seller_router.post("/", response_model=SellerResponse, status_code=status.HTTP_201_CREATED)
+async def create_seller(seller: SellerCreate, session: DBSession):
+    if await _email_taken(session, seller.email):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=DUPLICATE_EMAIL)
 
+    new_seller = Seller(first_name=seller.first_name, last_name=seller.last_name, email=seller.email)
     session.add(new_seller)
-    await session.commit()
-    await session.refresh(new_seller)
+    await _commit_or_duplicate(session)
+    logger.info("Seller created: id=%s", new_seller.id)
 
-    # чтобы избежать ошибки MissingGreenlet
-    result = await session.execute(
-        select(Seller).options(selectinload(Seller.books)).where(Seller.id == new_seller.id)
-    )
-    new_seller = result.scalars().first()
+    return await _get_seller_with_books(session, new_seller.id)
 
-    return new_seller
 
 # Получить всех продавцов
 @seller_router.get("/", response_model=List[SellerResponse])
-async def get_all_sellers(session: AsyncSession = Depends(get_async_session)):
-    result = await session.execute(
-        select(Seller).options(selectinload(Seller.books))
-    )
-    sellers = result.scalars().all()
-    return sellers
+async def get_all_sellers(session: DBSession):
+    result = await session.execute(select(Seller).options(selectinload(Seller.books)).order_by(Seller.id))
+    return result.scalars().all()
+
 
 # Получить одного продавца (с его книгами)
 @seller_router.get("/{seller_id}", response_model=SellerResponse)
-async def get_seller(seller_id: int, session: AsyncSession = Depends(get_async_session)):
-    result = await session.execute(
-        select(Seller).options(selectinload(Seller.books)).where(Seller.id == seller_id)
-    )
-    seller = result.scalars().first()
-
+async def get_seller(seller_id: int, session: DBSession):
+    seller = await _get_seller_with_books(session, seller_id)
     if not seller:
-        return Response(status_code=status.HTTP_404_NOT_FOUND)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seller not found")
 
     return seller
 
-# Обновить данные продавца
+
+# Обновить данные продавца (только присланные поля)
 @seller_router.put("/{seller_id}", response_model=SellerResponse)
-async def update_seller(seller_id: int, seller_update: SellerUpdate, session: AsyncSession = Depends(get_async_session)):
-    result = await session.execute(
-        select(Seller).options(selectinload(Seller.books)).where(Seller.id == seller_id)
-    )
-    existing_seller = result.scalars().first()
+async def update_seller(seller_id: int, seller_update: SellerUpdate, session: DBSession):
+    seller = await _get_seller_with_books(session, seller_id)
+    if not seller:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seller not found")
 
-    if not existing_seller:
-        return Response(status_code=status.HTTP_404_NOT_FOUND)
+    if seller_update.email and await _email_taken(session, seller_update.email, exclude_id=seller_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=DUPLICATE_EMAIL)
 
-    existing_seller.first_name = seller_update.first_name or existing_seller.first_name
-    existing_seller.last_name = seller_update.last_name or existing_seller.last_name
-    existing_seller.email = seller_update.email or existing_seller.email
+    # exclude_unset: только поля, которые клиент прислал; exclude_none: не пишем null в NOT NULL колонки
+    for field, value in seller_update.model_dump(exclude_unset=True, exclude_none=True).items():
+        setattr(seller, field, value)
 
-    await session.commit()
-    await session.refresh(existing_seller)
-    return existing_seller
+    await _commit_or_duplicate(session)
+    logger.info("Seller updated: id=%s", seller_id)
+
+    return await _get_seller_with_books(session, seller_id)
 
 
 # Удалить продавца (вместе с книгами)
 @seller_router.delete("/{seller_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_seller(seller_id: int, session: AsyncSession = Depends(get_async_session)):
-    result = await session.execute(
-        select(Seller).where(Seller.id == seller_id)
-    )
-    seller = result.scalars().first()
-
+async def delete_seller(seller_id: int, session: DBSession):
+    seller = await session.get(Seller, seller_id)
     if not seller:
-        return Response(status_code=status.HTTP_404_NOT_FOUND)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seller not found")
 
     await session.delete(seller)
     await session.commit()
-    return {"message": "Seller deleted"}
+    logger.info("Seller deleted: id=%s", seller_id)

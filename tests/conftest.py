@@ -11,31 +11,27 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.configurations.settings import settings
-from src.models import books  # noqa
 from src.models.base import BaseModel
 from src.models.books import Book  # noqa F401
 from src.models.sellers import Seller
+
+if not settings.test_database_url:
+    pytest.exit("TEST_DATABASE_URL is not set", returncode=1)
 
 # Переопределяем движок для запуска тестов и подключаем его к тестовой базе.
 # Это решает проблему с сохранностью данных в основной базе приложения.
 # Фикстуры тестов их не зачистят.
 # и обеспечивает чистую среду для запуска тестов. В ней не будет лишних записей.
-async_test_engine = create_async_engine(
-    settings.database_test_url,
-    echo=True,
-)
+async_test_engine = create_async_engine(settings.test_database_url)
 
 # Создаем фабрику сессий для тестового движка.
-async_test_session = async_sessionmaker(
-    async_test_engine, expire_on_commit=False, autoflush=False
-)
+async_test_session = async_sessionmaker(async_test_engine, expire_on_commit=False, autoflush=False)
 
 
 # Получаем цикл событий для асинхорнного потока выполнения задач.
 @pytest_asyncio.fixture(scope="session")
 def event_loop():
     """Create an instance of the default event loop for each test case."""
-    # loop = asyncio.new_event_loop() # На разных версиях питона и разных ОС срабатывает по разному
     loop = asyncio.get_event_loop()
     yield loop
     loop.close()
@@ -92,9 +88,7 @@ def test_app(override_get_async_session):
 @pytest_asyncio.fixture(scope="function")
 async def async_client(test_app):
     transport = httpx.ASGITransport(app=test_app)
-    async with httpx.AsyncClient(
-        transport=transport, base_url="http://127.0.0.1:8000"
-    ) as test_client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as test_client:
         yield test_client
 
 

@@ -1,9 +1,7 @@
 import pytest
 from sqlalchemy import select
 from src.models.books import Book
-from src.models.sellers import Seller
 from fastapi import status
-from icecream import ic
 
 
 # Тест на ручку создающую книгу
@@ -46,13 +44,14 @@ async def test_create_book_with_invalid_seller(async_client, create_seller):
     assert response.json()["detail"] == "Seller with id 999 not found"
 
 
+# Год издания из будущего не принимается
 @pytest.mark.asyncio
-async def test_create_book_with_old_year(async_client, create_seller): 
+async def test_create_book_with_future_year(async_client, create_seller):
     data = {
         "title": "Clean Architecture",
         "author": "Robert Martin",
         "count_pages": 300,
-        "year": 1986,
+        "year": 3000,
         "seller_id": create_seller.id,
     }
     response = await async_client.post("/api/v1/books/", json=data)
@@ -145,7 +144,6 @@ async def test_update_book(db_session, async_client, create_seller):
             "author": "Lermontov",
             "pages": 100,
             "year": 2007,
-            "id": book.id,
             "seller_id": create_seller.id,
         },
     )
@@ -168,7 +166,6 @@ async def test_delete_book(db_session, async_client, create_seller):
 
     db_session.add(book)
     await db_session.flush()
-    ic(book.id)
 
     response = await async_client.delete(f"/api/v1/books/{book.id}")
     assert response.status_code == status.HTTP_204_NO_CONTENT
@@ -190,3 +187,19 @@ async def test_delete_book_with_invalid_book_id(db_session, async_client, create
     response = await async_client.delete(f"/api/v1/books/{book.id + 1}")
 
     assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.asyncio
+async def test_update_nonexistent_book(async_client, create_seller):
+    data = {"title": "Mziri", "author": "Lermontov", "pages": 100, "year": 2007, "seller_id": create_seller.id}
+    response = await async_client.put("/api/v1/books/9999", json=data)
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.asyncio
+async def test_health(async_client):
+    response = await async_client.get("/health")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["status"] == "ok"
