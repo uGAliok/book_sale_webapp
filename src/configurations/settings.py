@@ -14,10 +14,12 @@ class Settings(BaseSettings):
     # HTTP-сервер
     host: str = "0.0.0.0"  # слушать все интерфейсы, иначе контейнер недоступен снаружи
     port: int = 8000
+    metrics_port: int = 9000  # порт, на котором отдаются метрики
     graceful_shutdown_timeout: int = 5  # секунд на завершение текущих запросов после SIGTERM
 
     log_level: str = "INFO"
     app_version: str = "dev"  # идентификатор релиза
+    deployment_environment: str = "local"  # окружение: local, minikube, prod
 
 
 settings = Settings()

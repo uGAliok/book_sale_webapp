@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing_extensions import Annotated
 
 from src.configurations import get_async_session
+from src.metrics import BOOK_PAGES, BOOKS_DELISTED, BOOKS_LISTED, OPERATIONS_REJECTED
 from src.models.books import Book
 from src.models.sellers import Seller
 from src.schemas import IncomingBook, ReturnedAllbooks, ReturnedBook
@@ -19,23 +20,26 @@ books_router = APIRouter(tags=["books"], prefix="/books")
 DBSession = Annotated[AsyncSession, Depends(get_async_session)]
 
 
-async def _ensure_seller_exists(session: AsyncSession, seller_id: int) -> None:
+async def _ensure_seller_exists(session: AsyncSession, seller_id: int, operation: str) -> None:
     seller = await session.get(Seller, seller_id)
     if not seller:
+        OPERATIONS_REJECTED.labels(operation, "seller_not_found").inc()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Seller with id {seller_id} not found")
 
 
 # Ручка для создания записи о книге в БД. Возвращает созданную книгу.
 @books_router.post("/", response_model=ReturnedBook, status_code=status.HTTP_201_CREATED)
 async def create_book(book: IncomingBook, session: DBSession):
-    await _ensure_seller_exists(session, book.seller_id)
+    await _ensure_seller_exists(session, book.seller_id, "create_book")
 
     new_book = Book(title=book.title, author=book.author, year=book.year, pages=book.pages, seller_id=book.seller_id)
 
     session.add(new_book)
     await session.commit()
     await session.refresh(new_book)
-    logger.info("Book created: id=%s", new_book.id)
+    BOOKS_LISTED.inc()
+    BOOK_PAGES.observe(new_book.pages)
+    logger.info("Book created", extra={"fields": {"book.id": new_book.id}})
     return new_book
 
 
@@ -65,7 +69,8 @@ async def delete_book(book_id: int, session: DBSession):
 
     await session.delete(book)
     await session.commit()
-    logger.info("Book deleted: id=%s", book_id)
+    BOOKS_DELISTED.inc()
+    logger.info("Book deleted", extra={"fields": {"book.id": book_id}})
 
 
 # Ручка для обновления данных о книге (полная замена полей)
@@ -75,7 +80,7 @@ async def update_book(book_id: int, new_book_data: IncomingBook, session: DBSess
     if not book:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
 
-    await _ensure_seller_exists(session, new_book_data.seller_id)
+    await _ensure_seller_exists(session, new_book_data.seller_id, "update_book")
 
     book.title = new_book_data.title
     book.author = new_book_data.author
@@ -85,5 +90,5 @@ async def update_book(book_id: int, new_book_data: IncomingBook, session: DBSess
 
     await session.commit()
     await session.refresh(book)
-    logger.info("Book updated: id=%s", book_id)
+    logger.info("Book updated", extra={"fields": {"book.id": book_id}})
     return book

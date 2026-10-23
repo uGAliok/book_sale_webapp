@@ -20,6 +20,8 @@ MarkupSafe==3.0.2
 mdurl==0.1.2
 orjson==3.10.15
 packaging==24.2
+prometheus-client==0.26.0
+prometheus-fastapi-instrumentator==7.1.0
 pydantic-extra-types==2.10.2
 pydantic-settings==2.7.1
 pydantic==2.10.6

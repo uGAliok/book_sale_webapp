@@ -1,19 +1,19 @@
 import asyncio
-from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from src.configurations.logging_config import setup_logging
 from src.configurations.settings import settings
 from src.models import books, sellers  # noqa: F401 импорт регистрирует таблицы в BaseModel.metadata
 from src.models.base import BaseModel
 
 config = context.config
 
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# Логи миграций в том же JSON-формате, что и у бэкенда
+setup_logging(settings.log_level, "bookstore-migrate", settings.app_version, settings.deployment_environment)
 
 # Описание таблиц из моделей: по нему autogenerate сравнивает модели с базой
 target_metadata = BaseModel.metadata

@@ -1,10 +1,21 @@
-# Группа серверов бэкенда. Имя backend резолвится в IP всех реплик, запросы идут по кругу
+# Уровень записи по коду ответа
+map $status $log_level {
+    ~^5 error;
+    ~^4 warning;
+    default info;
+}
+
+# Access-лог: одна строка JSON на запрос. ${APP_VERSION} и ${DEPLOYMENT_ENVIRONMENT} подставляются из окружения при старте контейнера
+log_format json escape=json '{"timestamp":"$time_iso8601","level":"$log_level","message":"$request_method $uri $status","service.name":"bookstore-frontend","service.version":"${APP_VERSION}","deployment.environment.name":"${DEPLOYMENT_ENVIRONMENT}","host.name":"$hostname","http.method":"$request_method","http.path":"$uri","http.status_code":$status,"duration_s":$request_time,"client.address":"$remote_addr","upstream.address":"$upstream_addr"}';
+
+# Группа серверов бэкенда. В docker compose имя backend резолвится в IP всех реплик, в Kubernetes - в IP сервиса
 upstream backend {
     server ${BACKEND_UPSTREAM};
 }
 
 server {
     listen 80;
+    access_log /var/log/nginx/access.log json;
     root /usr/share/nginx/html;
     index index.html;
 

@@ -3,6 +3,7 @@ from typing import AsyncGenerator, Callable, Optional
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from src.configurations.settings import settings
+from src.metrics import DB_POOL_IDLE, DB_POOL_IN_USE
 
 __all__ = ["global_init", "get_async_session", "dispose_engine"]
 
@@ -19,6 +20,10 @@ def global_init() -> None:
     if not __async_engine:
         # pool_pre_ping проверяет соединение перед выдачей из пула, чтобы пережить перезапуск базы
         __async_engine = create_async_engine(url=settings.database_url, pool_size=settings.db_pool_size, pool_pre_ping=True)
+
+        # Значения пула считываются, когда Victoria Metrics запрашивает метрики
+        DB_POOL_IN_USE.set_function(__async_engine.pool.checkedout)
+        DB_POOL_IDLE.set_function(__async_engine.pool.checkedin)
 
     # expire_on_commit=False: после commit атрибуты объектов остаются загруженными и не вызывают скрытых запросов
     __session_factory = async_sessionmaker(__async_engine, expire_on_commit=False)

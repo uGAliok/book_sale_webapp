@@ -1,0 +1,4 @@
+# Стандартная конфигурация чарта уже ищет поды с аннотациями prometheus.io/*
+server:
+  scrape:
+    enabled: true

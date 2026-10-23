@@ -12,5 +12,6 @@ venv
 frontend
 docker
 docker-compose.yml
+k8s
 *.md
 *.http

@@ -11,6 +11,7 @@ x-backend: &backend-base
     LOG_LEVEL: ${LOG_LEVEL:-INFO}
     DB_ECHO: ${DB_ECHO:-false}
     APP_VERSION: ${APP_VERSION:-dev}
+    DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-local}
     PORT: 8000
 
 services:
@@ -57,6 +58,8 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_UPSTREAM: backend:8000
+      APP_VERSION: ${APP_VERSION:-dev}
+      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-local}
     ports:
       - "${FRONTEND_PORT:-8080}:80"
     depends_on:

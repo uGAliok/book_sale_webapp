@@ -5,9 +5,9 @@
 - **Бэкенд:** Python 3.12, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic.
 - **Фронтенд:** HTML, CSS, JavaScript без фреймворков, раздаётся через nginx.
 - **База данных:** PostgreSQL 17.
-- **Запуск:** Docker Compose.
+- **Запуск:** Docker Compose или Kubernetes (minikube).
 
-Как приложение соответствует методологии 12 факторов, описано в [Отчёт.md](Отчёт.md).
+Как приложение соответствует методологии 12 факторов, описано в [Отчёт.md](Отчёт.md). Как оно развёрнуто в Kubernetes, описано в [Отчёт_2.md](Отчёт_2.md).
 
 ## Быстрый старт
 
@@ -55,6 +55,10 @@ Nginx отдаёт статику фронтенда, а запросы `/api/`,
 | `tests/` | Тесты pytest (идут на отдельной тестовой базе PostgreSQL) |
 | `frontend/` | Статика и конфигурация nginx |
 | `docker/postgres/` | Скрипт создания тестовой базы |
+| `k8s/` | Манифесты Kubernetes |
+| `k8s/logging/` | Victoria Logs и сборщик логов Vector |
+| `k8s/monitoring/` | Параметры helm-чарта Victoria Metrics |
+| `src/metrics.py` | Метрики приложения |
 
 ## Переменные окружения
 
@@ -99,6 +103,80 @@ APP_VERSION=1.0.0 docker compose up -d --no-build
 Команда `alembic revision` создаёт файл внутри контейнера. Чтобы он появился в проекте, используйте `docker compose run --rm -v ./migrations:/app/migrations migrate alembic revision --autogenerate -m "описание"`.
 
 Готовые запросы к API лежат в [api_tests.http](api_tests.http), их можно выполнить в VS Code через плагин REST Client.
+
+## Запуск в Kubernetes (minikube)
+
+Нужны Docker, minikube и kubectl. Все команды выполняются из корня проекта.
+
+```bash
+# Кластер с рантаймом docker (нужен для docker-env)
+minikube start --driver=docker --container-runtime=docker
+
+# Сборка образов сразу внутри minikube
+eval $(minikube docker-env)
+docker build -t bookstore-backend:1.0.0 .
+docker build -t bookstore-frontend:1.0.0 ./frontend
+
+# Развёртывание
+kubectl apply -f k8s/
+kubectl get pods -w          # ждать Completed у migrate и Running у остальных
+
+# Открыть приложение в браузере (окно терминала не закрывать)
+minikube service frontend
+```
+
+Что создаётся:
+
+| Файл | Объекты |
+|---|---|
+| `k8s/01-configmap.yaml` | ConfigMap с настройками |
+| `k8s/02-secret.yaml` | Secret с учётными данными базы |
+| `k8s/03-postgres.yaml` | Service и StatefulSet PostgreSQL с томом |
+| `k8s/04-migrate.yaml` | Job, который применяет миграции |
+| `k8s/05-backend.yaml` | Deployment (2 пода) и Service бэкенда |
+| `k8s/06-frontend.yaml` | Deployment (2 пода) и Service фронтенда типа NodePort |
+
+Другие команды:
+
+```bash
+# Масштабирование
+kubectl scale deployment backend --replicas=4
+
+# Логи бэкенда и миграций
+kubectl logs deployment/backend -f
+kubectl logs job/migrate
+
+# Запустить миграции заново
+kubectl delete job migrate && kubectl apply -f k8s/04-migrate.yaml
+
+# После пересборки образа перезапустить поды
+kubectl rollout restart deployment/backend
+
+# Удалить приложение и том с данными базы
+kubectl delete -f k8s/
+kubectl delete pvc data-postgres-0
+```
+
+## Логи (Victoria Logs)
+
+Приложение пишет логи в stdout в формате JSON. В Kubernetes их собирает Vector (DaemonSet) и отправляет в Victoria Logs. Манифесты лежат в `k8s/logging/`, подробности в [Отчёт_3.md](Отчёт_3.md).
+
+```bash
+kubectl apply -f k8s/logging/
+kubectl port-forward -n logging svc/victoria-logs 9428:9428
+# vmui: http://localhost:9428/select/vmui/
+```
+
+## Метрики (Victoria Metrics)
+
+Бэкенд отдаёт метрики на порту 9000, PostgreSQL через postgres-exporter на порту 9187. Victoria Metrics находит их по аннотациям `prometheus.io/*` на подах. Подробности в [Отчёт_4.md](Отчёт_4.md).
+
+```bash
+helm repo add vm https://victoriametrics.github.io/helm-charts/
+helm install vm-single vm/victoria-metrics-single --version 0.49.0 -n monitoring --create-namespace -f k8s/monitoring/vm-single-values.yaml
+kubectl port-forward svc/vm-single-victoria-metrics-single-server -n monitoring 8428:8428
+# цели сбора: http://localhost:8428/targets, vmui: http://localhost:8428/vmui/
+```
 
 ## API
 
