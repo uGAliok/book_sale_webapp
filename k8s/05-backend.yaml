@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: bookstore-backend:1.2.0
+          image: bookstore-backend:1.3.0
           ports:
             - containerPort: 8000
             - containerPort: 9000

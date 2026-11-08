@@ -319,3 +319,6 @@ postgres_data/
 
 # macOS
 .DS_Store
+
+# Токен Telegram-бота для Alertmanager
+k8s/alerting/telegram.local.yaml

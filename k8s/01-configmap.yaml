@@ -3,7 +3,7 @@ kind: ConfigMap
 metadata:
   name: bookstore-config
 data:
-  APP_VERSION: "1.2.0"
+  APP_VERSION: "1.3.0"
   DEPLOYMENT_ENVIRONMENT: minikube
   # Адрес сервиса бэкенда для nginx
   BACKEND_UPSTREAM: backend:8000

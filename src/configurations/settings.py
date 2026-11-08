@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"  # слушать все интерфейсы, иначе контейнер недоступен снаружи
     port: int = 8000
     metrics_port: int = 9000  # порт, на котором отдаются метрики
+    fault_error_rate: float = 0.0  # доля запросов к API, которые искусственно отвечают 500
+    fault_delay_ms: int = 0  # искусственная задержка каждого запроса к API
     graceful_shutdown_timeout: int = 5  # секунд на завершение текущих запросов после SIGTERM
 
     log_level: str = "INFO"

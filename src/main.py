@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import random
 import socket
 import time
 from contextlib import asynccontextmanager
@@ -42,6 +44,18 @@ app = FastAPI(
 )
 
 app.include_router(v1_router)
+
+
+# Искусственные сбои для демонстрации SLO, включаются переменными окружения
+@app.middleware("http")
+async def inject_faults(request: Request, call_next):
+    if request.url.path.startswith("/api/"):
+        if settings.fault_delay_ms:
+            await asyncio.sleep(settings.fault_delay_ms / 1000)
+        if random.random() < settings.fault_error_rate:
+            return ORJSONResponse(status_code=500, content={"detail": "Injected fault"})
+    return await call_next(request)
+
 
 # HTTP-метрики FastAPI: число запросов и время ответа по каждой ручке
 Instrumentator(should_group_status_codes=True, should_ignore_untemplated=True).instrument(app, metric_namespace="bookstore", latency_lowr_buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5))
