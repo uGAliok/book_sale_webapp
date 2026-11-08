@@ -1,0 +1,58 @@
+server:
+  # Victoria Metrics, в которой vmalert выполняет запросы правил
+  datasource:
+    url: http://vm-single-victoria-metrics-single-server:8428
+  config:
+    alerts:
+      groups:
+        # Алерты на метрики сервиса
+        - name: bookstore-service
+          rules:
+            - alert: BookstoreProbeFailing
+              expr: sum(rate(bookstore_probe_total{result="success"}[1m])) / sum(rate(bookstore_probe_total[1m])) < 0.9
+              for: 1m
+              labels:
+                severity: critical
+              annotations:
+                summary: "Приложение недоступно для пользователей: успешных проверок пробера {{ $value | humanizePercentage }}"
+            - alert: BookstoreBackendInstancesLow
+              expr: (sum(up{job="kubernetes-pods", app="backend"}) or vector(0)) < 2
+              for: 1m
+              labels:
+                severity: critical
+              annotations:
+                summary: "Работает подов бэкенда: {{ $value }} из 2"
+            - alert: BookstoreRejectedOperations
+              expr: sum(increase(bookstore_operations_rejected_total[5m])) > 5
+              labels:
+                severity: warning
+              annotations:
+                summary: "За 5 минут отклонено операций: {{ $value | humanize }}"
+        # Алерты на метрики фреймворка
+        - name: bookstore-backend-framework
+          rules:
+            - alert: BackendHighErrorRate
+              expr: sum(rate(bookstore_http_requests_total{status="5xx"}[2m])) / sum(rate(bookstore_http_requests_total[2m])) > 0.05
+              for: 2m
+              labels:
+                severity: critical
+              annotations:
+                summary: "Доля ответов 5xx: {{ $value | humanizePercentage }}"
+            - alert: BackendSlowResponses
+              expr: histogram_quantile(0.95, sum by (le) (rate(bookstore_http_request_duration_seconds_bucket[2m]))) > 0.25
+              for: 2m
+              labels:
+                severity: warning
+              annotations:
+                summary: "p95 времени ответа: {{ $value | humanizeDuration }}"
+
+alertmanager:
+  enabled: true
+  config:
+    route:
+      receiver: telegram
+      group_by: ["alertname"]
+      group_wait: 10s
+      repeat_interval: 1h
+    # receivers с токеном бота лежат в telegram.local.yaml
+

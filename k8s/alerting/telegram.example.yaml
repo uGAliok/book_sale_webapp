@@ -1,0 +1,9 @@
+# Образец. Скопируйте в telegram.local.yaml и впишите свои значения: cp telegram.example.yaml telegram.local.yaml
+alertmanager:
+  config:
+    receivers:
+      - name: telegram
+        telegram_configs:
+          - bot_token: "123456789:REPLACE_WITH_BOT_TOKEN"
+            chat_id: 123456789
+            send_resolved: true

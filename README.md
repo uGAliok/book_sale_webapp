@@ -7,7 +7,7 @@
 - **База данных:** PostgreSQL 17.
 - **Запуск:** Docker Compose или Kubernetes (minikube).
 
-Как приложение соответствует методологии 12 факторов, описано в [Отчёт.md](Отчёт.md). Как оно развёрнуто в Kubernetes, описано в [Отчёт_2.md](Отчёт_2.md).
+Как приложение соответствует методологии 12 факторов, описано в [Отчёт_1.md](Отчёты/Отчёт_1.md). Как оно развёрнуто в Kubernetes, описано в [Отчёт_2.md](Отчёты/Отчёт_2.md).
 
 ## Быстрый старт
 
@@ -159,7 +159,7 @@ kubectl delete pvc data-postgres-0
 
 ## Логи (Victoria Logs)
 
-Приложение пишет логи в stdout в формате JSON. В Kubernetes их собирает Vector (DaemonSet) и отправляет в Victoria Logs. Манифесты лежат в `k8s/logging/`, подробности в [Отчёт_3.md](Отчёт_3.md).
+Приложение пишет логи в stdout в формате JSON. В Kubernetes их собирает Vector (DaemonSet) и отправляет в Victoria Logs. Манифесты лежат в `k8s/logging/`, подробности в [Отчёт_3.md](Отчёты/Отчёт_3.md).
 
 ```bash
 kubectl apply -f k8s/logging/
@@ -169,13 +169,34 @@ kubectl port-forward -n logging svc/victoria-logs 9428:9428
 
 ## Метрики (Victoria Metrics)
 
-Бэкенд отдаёт метрики на порту 9000, PostgreSQL через postgres-exporter на порту 9187. Victoria Metrics находит их по аннотациям `prometheus.io/*` на подах. Подробности в [Отчёт_4.md](Отчёт_4.md).
+Бэкенд отдаёт метрики на порту 9000, PostgreSQL через postgres-exporter на порту 9187. Victoria Metrics находит их по аннотациям `prometheus.io/*` на подах. Подробности в [Отчёт_4.md](Отчёты/Отчёт_4.md).
 
 ```bash
 helm repo add vm https://victoriametrics.github.io/helm-charts/
 helm install vm-single vm/victoria-metrics-single --version 0.49.0 -n monitoring --create-namespace -f k8s/monitoring/vm-single-values.yaml
 kubectl port-forward svc/vm-single-victoria-metrics-single-server -n monitoring 8428:8428
 # цели сбора: http://localhost:8428/targets, vmui: http://localhost:8428/vmui/
+```
+
+## SLI/SLO
+
+Пробер (`src/prober.py`, `k8s/07-prober.yaml`) раз в 2 секунды проверяет приложение через nginx. Для демонстрации в бэкенде есть управляемые сбои:
+
+```bash
+kubectl set env deployment/backend FAULT_ERROR_RATE=0.2   # 20% ответов 500
+kubectl set env deployment/backend FAULT_DELAY_MS=400     # задержка 400 мс
+kubectl set env deployment/backend FAULT_ERROR_RATE- FAULT_DELAY_MS-   # выключить
+```
+
+Формулы SLI, SLO и SLA описаны в [Отчёт_5.md](Отчёты/Отчёт_5.md).
+
+## Алерты
+
+Правила vmalert и настройки Alertmanager лежат в `k8s/alerting/`, уведомления приходят в Telegram. Подробности в [Отчёт_6.md](Отчёты/Отчёт_6.md).
+
+```bash
+cp k8s/alerting/telegram.example.yaml k8s/alerting/telegram.local.yaml   # вписать токен бота и chat_id
+helm install vm-alert vm/victoria-metrics-alert --version 0.52.1 -n monitoring -f k8s/alerting/alerts-values.yaml -f k8s/alerting/telegram.local.yaml
 ```
 
 ## API
