@@ -58,6 +58,7 @@ Nginx отдаёт статику фронтенда, а запросы `/api/`,
 | `k8s/` | Манифесты Kubernetes |
 | `k8s/logging/` | Victoria Logs и сборщик логов Vector |
 | `k8s/monitoring/` | Параметры helm-чарта Victoria Metrics |
+| `k8s/grafana/` | Параметры helm-чарта Grafana и дашборд приложения |
 | `src/metrics.py` | Метрики приложения |
 
 ## Переменные окружения
@@ -197,6 +198,17 @@ kubectl set env deployment/backend FAULT_ERROR_RATE- FAULT_DELAY_MS-   # вык�
 ```bash
 cp k8s/alerting/telegram.example.yaml k8s/alerting/telegram.local.yaml   # вписать токен бота и chat_id
 helm install vm-alert vm/victoria-metrics-alert --version 0.52.1 -n monitoring -f k8s/alerting/alerts-values.yaml -f k8s/alerting/telegram.local.yaml
+```
+
+## Grafana
+
+Grafana подключается к Victoria Metrics автоматически (provisioning), дашборд приложения лежит в `k8s/grafana/bookstore-dashboard.json`. Подробности в [Отчёт_7.md](Отчёты/Отчёт_7.md).
+
+```bash
+helm repo add grafana-community https://grafana-community.github.io/helm-charts
+helm install grafana grafana-community/grafana --version 14.4.1 -n monitoring -f k8s/grafana/grafana-values.yaml
+kubectl get secret grafana -n monitoring -o jsonpath="{.data.admin-password}" | base64 -d; echo   # пароль admin
+kubectl port-forward svc/grafana 3000:80 -n monitoring   # http://localhost:3000
 ```
 
 ## API

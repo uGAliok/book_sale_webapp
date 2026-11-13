@@ -1,0 +1,16 @@
+# Victoria Metrics как источник данных
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: VictoriaMetrics
+        uid: victoriametrics
+        type: prometheus
+        url: http://vm-single-victoria-metrics-single-server:8428
+        access: proxy
+        isDefault: true
+
+# пережить перезапуск пода
+persistence:
+  enabled: true
+  size: 1Gi
