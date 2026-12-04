@@ -5,12 +5,14 @@ import socket
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import ORJSONResponse
 from prometheus_client import start_http_server
 from prometheus_fastapi_instrumentator import Instrumentator
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.configurations.database import dispose_engine, global_init
+from src.configurations.database import dispose_engine, get_async_session, global_init
 from src.configurations.logging_config import setup_logging
 from src.configurations.settings import settings
 from src.routers import v1_router
@@ -72,6 +74,7 @@ async def log_requests(request: Request, call_next):
         fields["duration_ms"] = round((time.perf_counter() - start) * 1000, 2)
         level = logging.ERROR if response.status_code >= 500 else logging.WARNING if response.status_code >= 400 else logging.INFO
         access_logger.log(level, "%s %s %s", request.method, request.url.path, response.status_code, extra={"fields": fields})
+        response.headers["X-App-Version"] = settings.app_version  # версия в каждом ответе
         return response
     except Exception:
         fields["http.status_code"] = 500
@@ -84,3 +87,9 @@ async def log_requests(request: Request, call_next):
 @app.get("/health", tags=["service"])
 async def health():
     return {"status": "ok", "version": settings.app_version, "instance": socket.gethostname()}
+
+
+@app.get("/ready", tags=["service"])
+async def ready(session: AsyncSession = Depends(get_async_session)):
+    await session.execute(text("SELECT 1"))
+    return {"status": "ready", "version": settings.app_version}

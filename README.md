@@ -59,6 +59,7 @@ Nginx отдаёт статику фронтенда, а запросы `/api/`,
 | `k8s/logging/` | Victoria Logs и сборщик логов Vector |
 | `k8s/monitoring/` | Параметры helm-чарта Victoria Metrics |
 | `k8s/grafana/` | Параметры helm-чарта Grafana и дашборд приложения |
+| `k8s/strategies/` | Envoy Gateway и стратегии развёртывания |
 | `src/metrics.py` | Метрики приложения |
 
 ## Переменные окружения
@@ -209,6 +210,18 @@ helm repo add grafana-community https://grafana-community.github.io/helm-charts
 helm install grafana grafana-community/grafana --version 14.4.1 -n monitoring -f k8s/grafana/grafana-values.yaml
 kubectl get secret grafana -n monitoring -o jsonpath="{.data.admin-password}" | base64 -d; echo   # пароль admin
 kubectl port-forward svc/grafana 3000:80 -n monitoring   # http://localhost:3000
+```
+
+## Стратегии развёртывания
+
+Envoy Gateway и манифесты стратегий (rolling, blue/green, canary, A/B, shadow) лежат в `k8s/strategies/`, namespace `deploy-demo`. Подробности в [Отчёт_8.md](Отчёты/Отчёт_8.md).
+
+```bash
+kubectl apply --server-side -f https://github.com/envoyproxy/gateway/releases/download/v1.10.0/install.yaml
+kubectl apply -f k8s/strategies/00-namespace.yaml -f k8s/strategies/01-gateway.yaml
+kubectl apply -f k8s/strategies/app/ -f k8s/strategies/canary/90-10.yaml
+k8s/strategies/traffic.sh        # какая версия отвечает
+k8s/strategies/reset.sh          # перед следующей стратегией
 ```
 
 ## API
